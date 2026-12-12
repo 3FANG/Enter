@@ -3,14 +3,24 @@ import sys
 
 pygame.init()
 
-SCREEN_WIDTH = 700
-SCREEN_HEIGHT = 700
+CANVAS_SIZE = 28
+PIXEL_SCALE = 25
+SCREEN_WIDTH = CANVAS_SIZE * PIXEL_SCALE
+SCREEN_HEIGHT = CANVAS_SIZE * PIXEL_SCALE
 
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption("Рисование в Pygame")
 
-isMouseDown = False
+ink = pygame.Surface((CANVAS_SIZE, CANVAS_SIZE)).convert()
+ink.fill('black')
+clock = pygame.time.Clock()
 last_pos = None
+
+
+def canvas_position(screen_position):
+    x, y = screen_position
+    return x // PIXEL_SCALE, y // PIXEL_SCALE
+
 
 while True:
     for event in pygame.event.get():
@@ -18,17 +28,18 @@ while True:
             pygame.quit()
             sys.exit()
 
-        if event.type == pygame.MOUSEBUTTONDOWN:
-            isMouseDown = True
-            last_pos = event.pos
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            last_pos = canvas_position(event.pos)
+            ink.set_at(last_pos, 'white')
 
-        if event.type == pygame.MOUSEBUTTONUP:
-            isMouseDown = False
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            last_pos = None
 
-        if event.type == pygame.MOUSEMOTION and isMouseDown:
-            print(f"MOUSEMOTION; {event.pos}; last_pos={last_pos}")
-            if last_pos:
-                pygame.draw.line(screen, 'white', start_pos=last_pos, end_pos=event.pos, width=1)
-            last_pos = event.pos
+        if event.type == pygame.MOUSEMOTION and last_pos is not None:
+            current_pos = canvas_position(event.pos)
+            pygame.draw.line(ink, 'white', last_pos, current_pos, width=1)
+            last_pos = current_pos
 
+    pygame.transform.scale(ink, screen.get_size(), screen)
     pygame.display.flip()
+    clock.tick(60)
