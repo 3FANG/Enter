@@ -7,9 +7,14 @@ CANVAS_SIZE = 28
 PIXEL_SCALE = 25
 SCREEN_WIDTH = CANVAS_SIZE * PIXEL_SCALE
 SCREEN_HEIGHT = CANVAS_SIZE * PIXEL_SCALE
+BLACK_RGB = (0, 0, 0)
+WHITE_RGB = (255, 255, 255)
+GREY_RGB = (72, 72, 72)
 
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption("Рисование в Pygame")
+
+font = pygame.font.SysFont(None, 14)
 
 ink = pygame.Surface((CANVAS_SIZE, CANVAS_SIZE)).convert()
 ink.fill('black')
@@ -41,5 +46,22 @@ while True:
             last_pos = current_pos
 
     pygame.transform.scale(ink, screen.get_size(), screen)
+
+    for pixel_x_pos in range(CANVAS_SIZE):
+        for pixel_y_pos in range(CANVAS_SIZE):
+            coord = (pixel_x_pos * PIXEL_SCALE, pixel_y_pos * PIXEL_SCALE)
+            square = pygame.Rect(coord[0], coord[1], PIXEL_SCALE, PIXEL_SCALE)
+
+            px_color = screen.get_at(coord)
+            px_color_rgb = (px_color.r, px_color.g, px_color.b)
+            text_surface = font.render(
+                str(0 if px_color_rgb == BLACK_RGB else 1), True, 
+                WHITE_RGB if px_color_rgb == BLACK_RGB else BLACK_RGB
+            )
+            text_rect = text_surface.get_rect(center=square.center)
+
+            pygame.draw.rect(screen, GREY_RGB, square, width=1)
+            screen.blit(text_surface, text_rect)
+
     pygame.display.flip()
     clock.tick(60)
