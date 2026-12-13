@@ -11,6 +11,8 @@ BLACK_RGB = (0, 0, 0)
 WHITE_RGB = (255, 255, 255)
 GREY_RGB = (72, 72, 72)
 
+canvas_matrix = [[0 for _ in range(CANVAS_SIZE)] for _ in range(CANVAS_SIZE)]
+
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption("Рисование в Pygame")
 
@@ -27,11 +29,21 @@ def canvas_position(screen_position):
     return x // PIXEL_SCALE, y // PIXEL_SCALE
 
 
+def show_matrix(matrix):
+    for row in matrix:
+        print(row)
+
+
 while True:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             pygame.quit()
             sys.exit()
+
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                show_matrix(canvas_matrix)
+                print('---------------')
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             last_pos = canvas_position(event.pos)
@@ -59,6 +71,8 @@ while True:
                 WHITE_RGB if px_color_rgb == BLACK_RGB else BLACK_RGB
             )
             text_rect = text_surface.get_rect(center=square.center)
+
+            canvas_matrix[pixel_y_pos][pixel_x_pos] = 0 if px_color_rgb == BLACK_RGB else 1
 
             pygame.draw.rect(screen, GREY_RGB, square, width=1)
             screen.blit(text_surface, text_rect)
