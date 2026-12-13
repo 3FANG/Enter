@@ -34,6 +34,23 @@ def show_matrix(matrix):
         print(row)
 
 
+def one_or_zero():
+    row_center_pos = len(canvas_matrix[0]) // 2
+    center_range = range(row_center_pos - 2, row_center_pos + 2) # Берем не четко центр, а диапазон в 4 центральных пикселей
+    print(f"center_range={center_range}")
+    count_filled_px = sum(sum(row) for row in canvas_matrix)
+    print(f"count_filled_px={count_filled_px}")
+
+    count_filled_px_center = 0
+    for row in range(CANVAS_SIZE):
+        for column in range(CANVAS_SIZE):
+            if column in center_range:
+                count_filled_px_center += canvas_matrix[row][column]
+    print(f"count_filled_px_center={count_filled_px_center}")
+
+    return 'one' if count_filled_px_center > count_filled_px * 0.5 else 'zero'
+
+
 while True:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
@@ -43,7 +60,7 @@ while True:
         elif event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 show_matrix(canvas_matrix)
-                print('---------------')
+                print(f'---------------{one_or_zero()}---------------')
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             last_pos = canvas_position(event.pos)
