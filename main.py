@@ -34,9 +34,14 @@ def show_matrix(matrix):
         print(row)
 
 
-def one_or_zero():
+def define_feature_pos(matrix):
     row_center_pos = len(canvas_matrix[0]) // 2
     center_range = range(row_center_pos - 2, row_center_pos + 2) # Берем не четко центр, а диапазон в 4 центральных пикселей
+    return center_range
+
+
+def one_or_zero():
+    center_range = define_feature_pos(canvas_matrix)
     print(f"center_range={center_range}")
     count_filled_px = sum(sum(row) for row in canvas_matrix)
     print(f"count_filled_px={count_filled_px}")
