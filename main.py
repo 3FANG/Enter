@@ -99,6 +99,36 @@ class DrawDigit:
 
         return 'one' if count_filled_px_center > self.filledPixelsCount * 0.5 else 'zero'
 
+    def getPixelColorRGB(self, screenCoord):
+        px_color = self.screen.get_at(screenCoord)
+        px_color_rgb = (px_color.r, px_color.g, px_color.b)
+        return px_color_rgb
+
+    def drawSquare(self, x_y, size):
+        x, y = x_y
+        square = pygame.Rect(x, y, size, size)
+
+    def renderGrid(self):
+        scale = int(self.screen_size / self.canvas_size)
+        
+        for pixel_x_pos in range(self.canvas_size):
+            for pixel_y_pos in range(self.canvas_size):
+                coord = (pixel_x_pos * scale, pixel_y_pos * scale)
+                square = pygame.Rect(coord[0], coord[1], scale, scale)
+
+                px_color = self.screen.get_at(coord)
+                px_color_rgb = (px_color.r, px_color.g, px_color.b)
+                text_surface = self.font.render(
+                    str(0 if px_color_rgb == BLACK_RGB else 1), True, 
+                    WHITE_RGB if px_color_rgb == BLACK_RGB else BLACK_RGB
+                )
+                text_rect = text_surface.get_rect(center=square.center)
+
+                self.canvas_matrix[pixel_y_pos][pixel_x_pos] = 0 if px_color_rgb == BLACK_RGB else 1
+
+                pygame.draw.rect(self.screen, GREY_RGB, square, width=1)
+                self.screen.blit(text_surface, text_rect)
+
     def loop(self):
         while True:
             for event in pygame.event.get():
@@ -125,23 +155,7 @@ class DrawDigit:
 
             pygame.transform.scale(self.ink, self.screen.get_size(), self.screen)
 
-            for pixel_x_pos in range(CANVAS_SIZE):
-                for pixel_y_pos in range(CANVAS_SIZE):
-                    coord = (pixel_x_pos * PIXEL_SCALE, pixel_y_pos * PIXEL_SCALE)
-                    square = pygame.Rect(coord[0], coord[1], PIXEL_SCALE, PIXEL_SCALE)
-
-                    px_color = self.screen.get_at(coord)
-                    px_color_rgb = (px_color.r, px_color.g, px_color.b)
-                    text_surface = self.font.render(
-                        str(0 if px_color_rgb == BLACK_RGB else 1), True, 
-                        WHITE_RGB if px_color_rgb == BLACK_RGB else BLACK_RGB
-                    )
-                    text_rect = text_surface.get_rect(center=square.center)
-
-                    self.canvas_matrix[pixel_y_pos][pixel_x_pos] = 0 if px_color_rgb == BLACK_RGB else 1
-
-                    pygame.draw.rect(self.screen, GREY_RGB, square, width=1)
-                    self.screen.blit(text_surface, text_rect)
+            self.renderGrid()
 
             pygame.display.flip()
             self.clock.tick(60)
