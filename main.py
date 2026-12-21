@@ -111,9 +111,10 @@ class DrawDigit:
     def renderGrid(self):
         scale = int(self.screen_size / self.canvas_size)
         
-        for pixel_x_pos in range(self.canvas_size):
-            for pixel_y_pos in range(self.canvas_size):
-                coord = (pixel_x_pos * scale, pixel_y_pos * scale)
+        for row in range(self.canvas_size):
+            for column in range(self.canvas_size):
+                y, x = row, column
+                coord = (x * scale, y * scale)
                 square = pygame.Rect(coord[0], coord[1], scale, scale)
 
                 px_color = self.screen.get_at(coord)
@@ -124,7 +125,7 @@ class DrawDigit:
                 )
                 text_rect = text_surface.get_rect(center=square.center)
 
-                self.canvas_matrix[pixel_y_pos][pixel_x_pos] = 0 if px_color_rgb == BLACK_RGB else 1
+                self.canvas_matrix[row][column] = 0 if px_color_rgb == BLACK_RGB else 1
 
                 pygame.draw.rect(self.screen, GREY_RGB, square, width=1)
                 self.screen.blit(text_surface, text_rect)
