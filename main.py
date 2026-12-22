@@ -9,6 +9,8 @@ SCREEN_SIZE = CANVAS_SIZE * PIXEL_SCALE
 BLACK_RGB = (0, 0, 0)
 WHITE_RGB = (255, 255, 255)
 GREY_RGB = (72, 72, 72)
+BLUE_RGB = (112, 164, 243)
+DARK_BLUE_RGB = (33, 44, 68)
 
 
 class DrawDigit:
@@ -16,6 +18,7 @@ class DrawDigit:
         self.canvas_size = canvasSize
         self.screen_size = screenSize
         self.canvas_matrix = None
+        self.center_range = range(0)
         self.last_pos = None
         self.screen = None
         self.font = None
@@ -80,20 +83,26 @@ class DrawDigit:
                     xRight = column if column > xRight else xRight
 
         print(f"xLeft={xLeft}, xRight={xRight}")
+        if xLeft is None:
+            return None
+
         centerPos = (xLeft + xRight) // 2
         return centerPos
 
     def oneOrZero(self):
         centerPos = self.getCenterPos()
-        center_range = range(centerPos - 2, centerPos + 2) # Берем не четко центр, а диапазон в 4 центральных пикселей
-        print(f"center_range={center_range}")
+        if centerPos is None:
+            return None
+
+        # Берем диапазон из пяти центральных столбцов.
+        self.center_range = range(centerPos - 2, centerPos + 3)
+        print(f"center_range={self.center_range}")
         print(f"count_filled_px={self.filledPixelsCount}")
 
         count_filled_px_center = 0
         for row in range(self.canvas_size):
-            for column in range(self.canvas_size):
-                if column in center_range:
-                    count_filled_px_center += self.canvas_matrix[row][column]
+            for column in self.center_range:
+                count_filled_px_center += self.canvas_matrix[row][column]
     
         print(f"count_filled_px_center={count_filled_px_center}")
 
@@ -115,8 +124,10 @@ class DrawDigit:
         text_rect = text_surface.get_rect(center=square.center)
         return text_surface, text_rect
 
-    def updateMatrix(self, row, column, value):
-        self.canvas_matrix[row][column] = value
+    def updateMatrix(self):
+        for row in range(self.canvas_size):
+            for column in range(self.canvas_size):
+                self.canvas_matrix[row][column] = int(self.ink.get_at((column, row))[:3] == WHITE_RGB)
 
     def renderGrid(self):
         pixel_scale = int(self.screen_size / self.canvas_size)
@@ -128,11 +139,12 @@ class DrawDigit:
                 square = pygame.Rect(left, top, pixel_scale, pixel_scale)
 
                 px_color_rgb = self.getColor(position)
+                if column in self.center_range:
+                    center_color = DARK_BLUE_RGB if px_color_rgb == BLACK_RGB else BLUE_RGB
+                    pygame.draw.rect(self.screen, center_color, square)
+
                 text_surface, text_rect = self.createTextSquare(square, px_color_rgb)
                 self.screen.blit(text_surface, text_rect)
-
-                value = 0 if px_color_rgb == BLACK_RGB else 1
-                self.updateMatrix(row, column, value)
 
                 pygame.draw.rect(self.screen, GREY_RGB, square, width=1)
 
@@ -145,8 +157,11 @@ class DrawDigit:
 
                 elif event.type == pygame.KEYDOWN:
                     if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                        self.updateMatrix()
                         self.showMatrix()
-                        print(f'---------------{self.oneOrZero()}---------------')
+                        digit = self.oneOrZero()
+                        if digit is not None:
+                            print(f'---------------{digit}---------------')
 
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self.last_pos = self.convertToCanvasPos(event.pos)
