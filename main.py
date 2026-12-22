@@ -17,6 +17,10 @@ class DrawDigit:
     def __init__(self, canvasSize=CANVAS_SIZE, screenSize=SCREEN_SIZE):
         self.canvas_size = canvasSize
         self.screen_size = screenSize
+        self.pixel_scale = self.screen_size // self.canvas_size
+        grid_size = self.canvas_size * self.pixel_scale
+        self.grid_rect = pygame.Rect(self.pixel_scale, self.pixel_scale, grid_size, grid_size)
+        self.grid_surface = None
         self.canvas_matrix = None
         self.center_range = range(0)
         self.last_pos = None
@@ -46,8 +50,8 @@ class DrawDigit:
 
     def setScreen(self, caption="Рисование в Pygame"):
         pygame.init()
-        width = height = self.screen_size
-        self.screen = pygame.display.set_mode(size=(width, height))
+        self.screen = pygame.display.set_mode(size=(self.grid_rect.right, self.grid_rect.bottom))
+        self.grid_surface = self.screen.subsurface(self.grid_rect)
         pygame.display.set_caption(caption)
 
     def setFont(self, fontSize=14):
@@ -62,9 +66,14 @@ class DrawDigit:
         self.clock = pygame.time.Clock()
 
     def convertToCanvasPos(self, screenPos):
+        if not self.grid_rect.collidepoint(screenPos):
+            return None
+
         x, y = screenPos
-        scale = int(self.screen_size / self.canvas_size)
-        return (x // scale, y // scale)
+        return (
+            (x - self.grid_rect.left) // self.pixel_scale,
+            (y - self.grid_rect.top) // self.pixel_scale,
+        )
 
     def showMatrix(self):
         for row in self.canvas_matrix:
@@ -129,16 +138,22 @@ class DrawDigit:
             for column in range(self.canvas_size):
                 self.canvas_matrix[row][column] = int(self.ink.get_at((column, row))[:3] == WHITE_RGB)
 
+    def renderAxisLabels(self):
+        label_center = self.pixel_scale // 2
+        for index in range(self.canvas_size):
+            label = self.font.render(str(index), True, WHITE_RGB)
+            cell_center = (index + 1) * self.pixel_scale + label_center
+            self.screen.blit(label, label.get_rect(center=(cell_center, label_center)))
+            self.screen.blit(label, label.get_rect(center=(label_center, cell_center)))
+
     def renderGrid(self):
-        pixel_scale = int(self.screen_size / self.canvas_size)
-        
         for row in range(self.canvas_size):
             for column in range(self.canvas_size):
-                y, x = row, column
-                left, top = position = (x * pixel_scale, y * pixel_scale)
-                square = pygame.Rect(left, top, pixel_scale, pixel_scale)
+                left = self.grid_rect.left + column * self.pixel_scale
+                top = self.grid_rect.top + row * self.pixel_scale
+                square = pygame.Rect(left, top, self.pixel_scale, self.pixel_scale)
 
-                px_color_rgb = self.getColor(position)
+                px_color_rgb = self.getColor(square.topleft)
                 if column in self.center_range:
                     center_color = DARK_BLUE_RGB if px_color_rgb == BLACK_RGB else BLUE_RGB
                     pygame.draw.rect(self.screen, center_color, square)
@@ -165,18 +180,23 @@ class DrawDigit:
 
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self.last_pos = self.convertToCanvasPos(event.pos)
-                    self.ink.set_at(self.last_pos, 'white')
+                    if self.last_pos is not None:
+                        self.ink.set_at(self.last_pos, 'white')
 
                 if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     self.last_pos = None
 
-                if event.type == pygame.MOUSEMOTION and self.last_pos is not None:
+                if event.type == pygame.MOUSEMOTION and event.buttons[0]:
                     current_pos = self.convertToCanvasPos(event.pos)
-                    pygame.draw.line(self.ink, 'white', self.last_pos, current_pos, width=1)
+                    if current_pos is not None:
+                        start_pos = self.last_pos if self.last_pos is not None else current_pos
+                        pygame.draw.line(self.ink, 'white', start_pos, current_pos, width=1)
                     self.last_pos = current_pos
 
-            pygame.transform.scale(self.ink, self.screen.get_size(), self.screen)
+            self.screen.fill(GREY_RGB)
+            pygame.transform.scale(self.ink, self.grid_rect.size, self.grid_surface)
 
+            self.renderAxisLabels()
             self.renderGrid()
             pygame.display.flip()
 
