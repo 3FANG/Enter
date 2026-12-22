@@ -178,6 +178,12 @@ class DrawDigit:
                         if digit is not None:
                             print(f'---------------{digit}---------------')
 
+                    elif event.key in (pygame.K_BACKSPACE, pygame.K_DELETE):
+                        self.ink.fill(BLACK_RGB)
+                        self.setCanvasMatrix()
+                        self.center_range = range(0)
+                        self.last_pos = None
+
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self.last_pos = self.convertToCanvasPos(event.pos)
                     if self.last_pos is not None:
