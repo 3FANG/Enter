@@ -2,7 +2,7 @@ import sys
 
 import pygame
 
-from digit_examples import measure_canvas, save_example
+from digit_examples import load_example_matrix, measure_canvas, save_example
 
 
 CANVAS_SIZE = 28
@@ -14,6 +14,9 @@ WHITE_RGB = (255, 255, 255)
 GREY_RGB = (72, 72, 72)
 BLUE_RGB = (112, 164, 243)
 DARK_BLUE_RGB = (33, 44, 68)
+EXAMPLE_RGB = (249, 184, 99)
+OVERLAP_RGB = (100, 220, 150)
+STATUS_HEIGHT = 52
 KEYPAD_DIGITS = (
     pygame.K_KP0, pygame.K_KP1, pygame.K_KP2, pygame.K_KP3, pygame.K_KP4,
     pygame.K_KP5, pygame.K_KP6, pygame.K_KP7, pygame.K_KP8, pygame.K_KP9,
@@ -29,10 +32,14 @@ class DrawDigit:
         self.grid_rect = pygame.Rect(self.pixel_scale, self.pixel_scale, grid_size, grid_size)
         self.grid_surface = None
         self.canvas_matrix = None
+        self.example_matrix = None
+        self.example_path_input = None
+        self.example_error = None
         self.center_range = range(0)
         self.last_pos = None
         self.screen = None
         self.font = None
+        self.status_font = None
         self.ink = None
         self.clock = None
     
@@ -56,12 +63,16 @@ class DrawDigit:
 
     def setScreen(self, caption="Рисование в Pygame"):
         pygame.init()
-        self.screen = pygame.display.set_mode(size=(self.grid_rect.right, self.grid_rect.bottom))
+        self.screen = pygame.display.set_mode(
+            size=(self.grid_rect.right, self.grid_rect.bottom + STATUS_HEIGHT)
+        )
         self.grid_surface = self.screen.subsurface(self.grid_rect)
         pygame.display.set_caption(caption)
+        pygame.key.stop_text_input()
 
     def setFont(self, fontSize=14):
         self.font = pygame.font.SysFont(None, fontSize)
+        self.status_font = pygame.font.SysFont(None, 19)
 
     def setInk(self, fillColor='black'):
         width = height = self.canvas_size
@@ -120,6 +131,24 @@ class DrawDigit:
         self.clearCanvas()
         print(f"Цифра {answer}: пример сохранён в {destination}. Холст очищен.")
 
+    def loadExample(self, path):
+        try:
+            if not path:
+                raise ValueError("Укажите путь к JSON.")
+            self.example_matrix = load_example_matrix(path, self.canvas_size)
+        except (OSError, ValueError, RuntimeError) as error:
+            if isinstance(error, OSError):
+                self.example_error = f"Не удалось открыть файл ({error.strerror or error})."
+            else:
+                self.example_error = f"Ошибка загрузки. {error}"
+            print(f"Ошибка загрузки {path}: {error}", file=sys.stderr)
+            return
+
+        self.example_path_input = None
+        self.example_error = None
+        pygame.key.stop_text_input()
+        print(f"Образец загружен из {path}.")
+
     def getPixelColorRGB(self, screenCoord):
         px_color = self.screen.get_at(screenCoord)
         px_color_rgb = (px_color.r, px_color.g, px_color.b)
@@ -150,6 +179,8 @@ class DrawDigit:
             self.screen.blit(label, label.get_rect(center=(label_center, cell_center)))
 
     def renderGrid(self):
+        shared_pixels = 0
+        occupied_pixels = 0
         for row in range(self.canvas_size):
             for column in range(self.canvas_size):
                 left = self.grid_rect.left + column * self.pixel_scale
@@ -157,7 +188,17 @@ class DrawDigit:
                 square = pygame.Rect(left, top, self.pixel_scale, self.pixel_scale)
 
                 px_color_rgb = self.getColor(square.topleft)
-                if column in self.center_range:
+                drawn = px_color_rgb == WHITE_RGB
+                if self.example_matrix is not None:
+                    in_example = self.example_matrix[row][column] == 1
+                    if drawn or in_example:
+                        occupied_pixels += 1
+                    if in_example:
+                        if drawn:
+                            shared_pixels += 1
+                        px_color_rgb = OVERLAP_RGB if drawn else EXAMPLE_RGB
+                        pygame.draw.rect(self.screen, px_color_rgb, square)
+                elif column in self.center_range:
                     center_color = DARK_BLUE_RGB if px_color_rgb == BLACK_RGB else BLUE_RGB
                     pygame.draw.rect(self.screen, center_color, square)
 
@@ -166,6 +207,42 @@ class DrawDigit:
 
                 pygame.draw.rect(self.screen, GREY_RGB, square, width=1)
 
+        if self.example_matrix is not None and self.center_range:
+            center_rect = pygame.Rect(
+                self.grid_rect.left + self.center_range.start * self.pixel_scale,
+                self.grid_rect.top,
+                len(self.center_range) * self.pixel_scale,
+                self.grid_rect.height,
+            )
+            pygame.draw.rect(self.screen, BLUE_RGB, center_rect, width=2)
+
+        return shared_pixels, occupied_pixels
+
+    def renderStatus(self, shared_pixels, occupied_pixels):
+        hint = "F2 — ввести путь к JSON · Можно перетащить файл в окно"
+        detail = ""
+        if self.example_path_input is not None:
+            hint = "Путь к JSON без кавычек · Enter — открыть · Esc — отменить"
+            if self.example_path_input:
+                detail = self.example_path_input + "|"
+            else:
+                detail = "|  Например, referrence/1/example_1.json или /путь/к/файлу.json"
+        elif self.example_matrix is not None:
+            hint = "F2 — открыть другой JSON · Esc — убрать образец"
+            similarity = 100 * shared_pixels / occupied_pixels if occupied_pixels else 100
+            detail = (
+                f"Сходство: {similarity:.1f}% · белый — рисунок · "
+                "оранжевый — образец · зелёный — совпадение"
+            )
+
+        self.screen.blit(
+            self.status_font.render(self.example_error or hint, True, WHITE_RGB),
+            (8, self.grid_rect.bottom + 5),
+        )
+        line = self.status_font.render(detail, True, WHITE_RGB)
+        left = min(8, self.screen.get_width() - 8 - line.get_width())
+        self.screen.blit(line, (left, self.grid_rect.bottom + 27))
+
     def loop(self):
         while True:
             for event in pygame.event.get():
@@ -173,8 +250,37 @@ class DrawDigit:
                     pygame.quit()
                     sys.exit()
 
+                elif event.type == pygame.DROPFILE:
+                    self.loadExample(event.file)
+
+                elif self.example_path_input is not None:
+                    if event.type == pygame.TEXTINPUT:
+                        self.example_path_input += event.text
+                        self.example_error = None
+                    elif event.type == pygame.KEYDOWN:
+                        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                            self.loadExample(self.example_path_input.strip())
+                        elif event.key == pygame.K_BACKSPACE:
+                            self.example_path_input = self.example_path_input[:-1]
+                            self.example_error = None
+                        elif event.key == pygame.K_ESCAPE:
+                            self.example_path_input = None
+                            self.example_error = None
+                            pygame.key.stop_text_input()
+                    continue
+
                 elif event.type == pygame.KEYDOWN:
-                    if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    if event.key == pygame.K_F2:
+                        self.example_path_input = ""
+                        self.example_error = None
+                        self.last_pos = None
+                        pygame.key.start_text_input()
+
+                    elif event.key == pygame.K_ESCAPE:
+                        self.example_matrix = None
+                        self.example_error = None
+
+                    elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                         self.updateMatrix()
                         self.showMatrix()
                         digit = self.oneOrZero()
@@ -209,7 +315,8 @@ class DrawDigit:
             pygame.transform.scale(self.ink, self.grid_rect.size, self.grid_surface)
 
             self.renderAxisLabels()
-            self.renderGrid()
+            shared_pixels, occupied_pixels = self.renderGrid()
+            self.renderStatus(shared_pixels, occupied_pixels)
             pygame.display.flip()
 
             self.clock.tick(60)

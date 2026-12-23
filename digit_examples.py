@@ -7,6 +7,19 @@ from tempfile import TemporaryDirectory
 REFERENCE_DIR = Path(__file__).resolve().parent / "referrence"
 
 
+def load_example_matrix(path, canvas_size):
+    example = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    matrix = example.get("matrix") if isinstance(example, dict) else None
+    if not isinstance(matrix, list) or len(matrix) != canvas_size:
+        raise ValueError(f"В JSON нужна матрица {canvas_size} × {canvas_size}.")
+    for row in matrix:
+        if not isinstance(row, list) or len(row) != canvas_size:
+            raise ValueError(f"В JSON нужна матрица {canvas_size} × {canvas_size}.")
+        if any(type(pixel) is not int or pixel not in (0, 1) for pixel in row):
+            raise ValueError("Пиксели матрицы должны быть целыми числами 0 или 1.")
+    return matrix
+
+
 def measure_canvas(matrix):
     filled_pixel_columns = []
     for row in matrix:
