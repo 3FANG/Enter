@@ -1,0 +1,66 @@
+import json
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+REFERENCE_DIR = Path(__file__).resolve().parent / "referrence"
+
+
+def measure_canvas(matrix):
+    filled_pixel_columns = []
+    for row in matrix:
+        for column, pixel in enumerate(row):
+            if pixel == 1:
+                filled_pixel_columns.append(column)
+
+    total_filled_pixels = len(filled_pixel_columns)
+    print(f"filled_pixel_columns={filled_pixel_columns}")
+    if total_filled_pixels == 0:
+        return None
+
+    leftmost_column = min(filled_pixel_columns)
+    rightmost_column = max(filled_pixel_columns)
+    center_column = (leftmost_column + rightmost_column) // 2
+
+    first_center_column = max(0, center_column - 2)
+    last_center_column = min(len(matrix[0]) - 1, center_column + 2)
+    center_columns = range(first_center_column, last_center_column + 1)
+
+    center_filled_pixels = 0
+    for column in filled_pixel_columns:
+        if column in center_columns:
+            center_filled_pixels += 1
+
+    return {
+        "filled_pixels": total_filled_pixels,
+        "center_filled_pixels": center_filled_pixels,
+        "center_filled_ratio": center_filled_pixels / total_filled_pixels,
+        "center_region": list(center_columns),
+    }
+
+
+def save_example(matrix, answer, measurements):
+    if type(answer) is not int or not 0 <= answer <= 9:
+        raise ValueError("answer должен быть целым числом от 0 до 9")
+
+    directory = REFERENCE_DIR / str(answer)
+    example = {"matrix": matrix, **measurements, "answer": answer}
+    directory.mkdir(parents=True, exist_ok=True)
+    number = 1 + max(
+        (int(match[1]) for path in directory.iterdir()
+         if (match := re.fullmatch(r"example_([0-9]+)\.json", path.name))),
+        default=0,
+    )
+    with TemporaryDirectory(dir=directory) as staging:
+        pending = Path(staging) / "example.json"
+        pending.write_text(json.dumps(example, indent=2) + "\n", encoding="utf-8")
+        # Публикуем готовый JSON, не перезаписывая пример другого процесса.
+        while True:
+            destination = directory / f"example_{number}.json"
+            try:
+                destination.hardlink_to(pending)
+            except FileExistsError:
+                number += 1
+            else:
+                return destination

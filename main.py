@@ -1,5 +1,8 @@
-import pygame
 import sys
+
+import pygame
+
+from digit_examples import measure_canvas, save_example
 
 
 CANVAS_SIZE = 28
@@ -11,6 +14,10 @@ WHITE_RGB = (255, 255, 255)
 GREY_RGB = (72, 72, 72)
 BLUE_RGB = (112, 164, 243)
 DARK_BLUE_RGB = (33, 44, 68)
+KEYPAD_DIGITS = (
+    pygame.K_KP0, pygame.K_KP1, pygame.K_KP2, pygame.K_KP3, pygame.K_KP4,
+    pygame.K_KP5, pygame.K_KP6, pygame.K_KP7, pygame.K_KP8, pygame.K_KP9,
+)
 
 
 class DrawDigit:
@@ -36,17 +43,16 @@ class DrawDigit:
         self.setFont()
         self.setClock()
 
-    @property
-    def filledPixelsCount(self):
-        # Закрашенный пиксель - 1, незакрашенный - 0
-        return sum(
-            sum(row) for row in self.canvas_matrix
-        )
-
     def setCanvasMatrix(self):
         self.canvas_matrix = [
             [0 for _ in range(self.canvas_size)] for _ in range(self.canvas_size)
         ]
+
+    def clearCanvas(self):
+        self.ink.fill(BLACK_RGB)
+        self.setCanvasMatrix()
+        self.center_range = range(0)
+        self.last_pos = None
 
     def setScreen(self, caption="Рисование в Pygame"):
         pygame.init()
@@ -79,43 +85,40 @@ class DrawDigit:
         for row in self.canvas_matrix:
             print(row)
 
-    def getCenterPos(self):
-        xLeft, xRight = None, None
-
-        for row in range(self.canvas_size):
-            for column in range(self.canvas_size):
-                if self.canvas_matrix[row][column] == 1:
-                    if xLeft is None or xRight is None:
-                        xLeft = xRight = column
-
-                    xLeft = column if column < xLeft else xLeft
-                    xRight = column if column > xRight else xRight
-
-        print(f"xLeft={xLeft}, xRight={xRight}")
-        if xLeft is None:
-            return None
-
-        centerPos = (xLeft + xRight) // 2
-        return centerPos
+    def measureCanvas(self):
+        measurements = measure_canvas(self.canvas_matrix)
+        if measurements is None:
+            self.center_range = range(0)
+        else:
+            columns = measurements["center_region"]
+            self.center_range = range(columns[0], columns[-1] + 1)
+        return measurements
 
     def oneOrZero(self):
-        centerPos = self.getCenterPos()
-        if centerPos is None:
+        measurements = self.measureCanvas()
+        if measurements is None:
             return None
 
-        # Берем диапазон из пяти центральных столбцов.
-        self.center_range = range(centerPos - 2, centerPos + 3)
         print(f"center_range={self.center_range}")
-        print(f"count_filled_px={self.filledPixelsCount}")
+        print(f"count_filled_px={measurements['filled_pixels']}")
+        print(f"count_filled_px_center={measurements['center_filled_pixels']}")
+        return 'one' if measurements["center_filled_ratio"] > 0.5 else 'zero'
 
-        count_filled_px_center = 0
-        for row in range(self.canvas_size):
-            for column in self.center_range:
-                count_filled_px_center += self.canvas_matrix[row][column]
-    
-        print(f"count_filled_px_center={count_filled_px_center}")
+    def saveExample(self, answer):
+        self.updateMatrix()
+        measurements = self.measureCanvas()
+        if measurements is None:
+            print(f"Цифра {answer}: холст пуст, пример не сохранён.")
+            return
 
-        return 'one' if count_filled_px_center > self.filledPixelsCount * 0.5 else 'zero'
+        try:
+            destination = save_example(self.canvas_matrix, answer, measurements)
+        except OSError as error:
+            print(f"Цифра {answer}: ошибка сохранения примера: {error}", file=sys.stderr)
+            return
+
+        self.clearCanvas()
+        print(f"Цифра {answer}: пример сохранён в {destination}. Холст очищен.")
 
     def getPixelColorRGB(self, screenCoord):
         px_color = self.screen.get_at(screenCoord)
@@ -179,10 +182,13 @@ class DrawDigit:
                             print(f'---------------{digit}---------------')
 
                     elif event.key in (pygame.K_BACKSPACE, pygame.K_DELETE):
-                        self.ink.fill(BLACK_RGB)
-                        self.setCanvasMatrix()
-                        self.center_range = range(0)
-                        self.last_pos = None
+                        self.clearCanvas()
+
+                    elif pygame.K_0 <= event.key <= pygame.K_9:
+                        self.saveExample(event.key - pygame.K_0)
+
+                    elif event.key in KEYPAD_DIGITS:
+                        self.saveExample(KEYPAD_DIGITS.index(event.key))
 
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self.last_pos = self.convertToCanvasPos(event.pos)
@@ -215,4 +221,5 @@ def main():
     drawDigit.loop()
 
 
-main()
+if __name__ == "__main__":
+    main()
