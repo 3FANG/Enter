@@ -2,7 +2,7 @@ import sys
 
 import pygame
 
-from digit_examples import load_example_matrix, measure_canvas, save_example
+from digit_examples import alignment_anchor, load_example_matrix, measure_canvas, save_example
 
 
 CANVAS_SIZE = 28
@@ -33,6 +33,7 @@ class DrawDigit:
         self.grid_surface = None
         self.canvas_matrix = None
         self.example_matrix = None
+        self.example_offset = (0, 0)
         self.example_path_input = None
         self.example_error = None
         self.center_range = range(0)
@@ -144,10 +145,30 @@ class DrawDigit:
             print(f"Ошибка загрузки {path}: {error}", file=sys.stderr)
             return
 
+        self.example_offset = (0, 0)
         self.example_path_input = None
         self.example_error = None
         pygame.key.stop_text_input()
         print(f"Образец загружен из {path}.")
+
+    def moveExample(self):
+        if self.example_matrix is None:
+            print("Пример цифры не загружен")
+            return
+
+        self.updateMatrix()
+        drawing_anchor = alignment_anchor(self.canvas_matrix)
+        example_anchor = alignment_anchor(self.example_matrix)
+        if drawing_anchor is None or example_anchor is None:
+            print("Для выравнивания нужны закрашенные пиксели в рисунке и эталоне.")
+            return
+
+        drawing_center, drawing_bottom = drawing_anchor
+        example_center, example_bottom = example_anchor
+        self.example_offset = (
+            drawing_center - example_center,
+            drawing_bottom - example_bottom,
+        )
 
     def getPixelColorRGB(self, screenCoord):
         px_color = self.screen.get_at(screenCoord)
@@ -181,6 +202,7 @@ class DrawDigit:
     def renderGrid(self):
         shared_pixels = 0
         occupied_pixels = 0
+        offset_x, offset_y = self.example_offset
         for row in range(self.canvas_size):
             for column in range(self.canvas_size):
                 left = self.grid_rect.left + column * self.pixel_scale
@@ -190,7 +212,13 @@ class DrawDigit:
                 px_color_rgb = self.getColor(square.topleft)
                 drawn = px_color_rgb == WHITE_RGB
                 if self.example_matrix is not None:
-                    in_example = self.example_matrix[row][column] == 1
+                    example_column = column - offset_x
+                    example_row = row - offset_y
+                    in_example = (
+                        0 <= example_row < self.canvas_size
+                        and 0 <= example_column < self.canvas_size
+                        and self.example_matrix[example_row][example_column] == 1
+                    )
                     if drawn or in_example:
                         occupied_pixels += 1
                     if in_example:
@@ -228,7 +256,7 @@ class DrawDigit:
             else:
                 detail = "|  Например, referrence/1/example_1.json или /путь/к/файлу.json"
         elif self.example_matrix is not None:
-            hint = "F2 — открыть другой JSON · Esc — убрать образец"
+            hint = "F2 — открыть JSON · C — выровнять образец · Esc — убрать образец"
             similarity = 100 * shared_pixels / occupied_pixels if occupied_pixels else 100
             detail = (
                 f"Сходство: {similarity:.1f}% · белый — рисунок · "
@@ -295,6 +323,10 @@ class DrawDigit:
 
                     elif event.key in KEYPAD_DIGITS:
                         self.saveExample(KEYPAD_DIGITS.index(event.key))
+
+                    # Английская C
+                    elif event.key == pygame.K_c:
+                        self.moveExample()
 
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     self.last_pos = self.convertToCanvasPos(event.pos)

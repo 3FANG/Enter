@@ -53,6 +53,22 @@ def measure_canvas(matrix):
     }
 
 
+def alignment_anchor(matrix):
+    filled_columns = []
+    bottom_row = None
+    for row_index, row in enumerate(matrix):
+        for column, pixel in enumerate(row):
+            if pixel == 1:
+                filled_columns.append(column)
+                bottom_row = row_index
+
+    if bottom_row is None:
+        return None
+
+    center_column = (min(filled_columns) + max(filled_columns)) // 2
+    return center_column, bottom_row
+
+
 def save_example(matrix, answer, measurements):
     if type(answer) is not int or not 0 <= answer <= 9:
         raise ValueError("answer должен быть целым числом от 0 до 9")
