@@ -2,7 +2,14 @@ import sys
 
 import pygame
 
-from digit_examples import alignment_anchor, load_example_matrix, measure_canvas, save_example
+from digit_examples import (
+    alignment_anchor,
+    load_example_matrix,
+    load_references,
+    measure_canvas,
+    rank_references,
+    save_example,
+)
 
 
 CANVAS_SIZE = 28
@@ -17,6 +24,10 @@ DARK_BLUE_RGB = (33, 44, 68)
 EXAMPLE_RGB = (249, 184, 99)
 OVERLAP_RGB = (100, 220, 150)
 STATUS_HEIGHT = 52
+COMPARISON_WIDTH = 304
+MATCH_ROW_HEIGHT = 62
+MATCH_LIST_TOP = 77
+COMPARISON_HEIGHT = MATCH_LIST_TOP + 10 * MATCH_ROW_HEIGHT + 35
 KEYPAD_DIGITS = (
     pygame.K_KP0, pygame.K_KP1, pygame.K_KP2, pygame.K_KP3, pygame.K_KP4,
     pygame.K_KP5, pygame.K_KP6, pygame.K_KP7, pygame.K_KP8, pygame.K_KP9,
@@ -30,6 +41,11 @@ class DrawDigit:
         self.pixel_scale = self.screen_size // self.canvas_size
         grid_size = self.canvas_size * self.pixel_scale
         self.grid_rect = pygame.Rect(self.pixel_scale, self.pixel_scale, grid_size, grid_size)
+        self.comparison_button = pygame.Rect(8, self.grid_rect.bottom + STATUS_HEIGHT, 145, 30)
+        self.comparison_panel = None
+        self.comparison_dirty = False
+        self.references = []
+        self.skipped_references = 0
         self.grid_surface = None
         self.canvas_matrix = None
         self.example_matrix = None
@@ -61,19 +77,28 @@ class DrawDigit:
         self.setCanvasMatrix()
         self.center_range = range(0)
         self.last_pos = None
+        self.comparison_dirty = True
 
     def setScreen(self, caption="Рисование в Pygame"):
         pygame.init()
-        self.screen = pygame.display.set_mode(
-            size=(self.grid_rect.right, self.grid_rect.bottom + STATUS_HEIGHT)
-        )
-        self.grid_surface = self.screen.subsurface(self.grid_rect)
+        self.resizeScreen()
         pygame.display.set_caption(caption)
         pygame.key.stop_text_input()
+
+    def resizeScreen(self):
+        width = max(self.grid_rect.right, self.comparison_button.right + 8)
+        height = self.comparison_button.bottom + 8
+        if self.comparison_panel is not None:
+            width += COMPARISON_WIDTH
+            height = max(height, COMPARISON_HEIGHT)
+        self.screen = pygame.display.set_mode((width, height))
+        self.grid_surface = self.screen.subsurface(self.grid_rect)
 
     def setFont(self, fontSize=14):
         self.font = pygame.font.SysFont(None, fontSize)
         self.status_font = pygame.font.SysFont(None, 19)
+        self.comparison_font = pygame.font.SysFont("arial", 14)
+        self.comparison_title_font = pygame.font.SysFont("arial", 23, bold=True)
 
     def setInk(self, fillColor='black'):
         width = height = self.canvas_size
@@ -130,6 +155,8 @@ class DrawDigit:
             return
 
         self.clearCanvas()
+        if self.comparison_panel is not None:
+            self.references, self.skipped_references = load_references(self.canvas_size)
         print(f"Цифра {answer}: пример сохранён в {destination}. Холст очищен.")
 
     def loadExample(self, path):
@@ -263,13 +290,85 @@ class DrawDigit:
                 "оранжевый — образец · зелёный — совпадение"
             )
 
+        self.screen.set_clip((0, self.grid_rect.bottom, self.grid_rect.right, STATUS_HEIGHT))
         self.screen.blit(
             self.status_font.render(self.example_error or hint, True, WHITE_RGB),
             (8, self.grid_rect.bottom + 5),
         )
         line = self.status_font.render(detail, True, WHITE_RGB)
-        left = min(8, self.screen.get_width() - 8 - line.get_width())
+        left = min(8, self.grid_rect.right - 8 - line.get_width())
         self.screen.blit(line, (left, self.grid_rect.bottom + 27))
+        self.screen.set_clip(None)
+
+    def toggleComparison(self):
+        if self.comparison_panel is None:
+            self.references, self.skipped_references = load_references(self.canvas_size)
+            height = max(self.comparison_button.bottom + 8, COMPARISON_HEIGHT)
+            self.comparison_panel = pygame.Surface((COMPARISON_WIDTH, height))
+            self.comparison_dirty = True
+        else:
+            self.comparison_panel = None
+            self.references = []
+        self.resizeScreen()
+
+    def updateComparison(self):
+        self.updateMatrix()
+        matches = rank_references(self.canvas_matrix, self.references)
+        panel = self.comparison_panel
+        panel.fill((22, 27, 38))
+        muted = (176, 190, 210)
+        panel.blit(self.comparison_title_font.render("Топ-10 эталонов", True, WHITE_RGB), (16, 16))
+        panel.blit(
+            self.comparison_font.render(f"Эталонов для сравнения · {len(self.references)}", True, muted),
+            (16, 49),
+        )
+
+        if not self.references or matches is None:
+            message = (
+                "Нет подходящих эталонов в referrence/"
+                if not self.references else "Нарисуйте цифру на холсте"
+            )
+            panel.blit(self.comparison_font.render(message, True, WHITE_RGB), (16, MATCH_LIST_TOP))
+
+        for place, (score, path, matrix) in enumerate(matches or (), start=1):
+            top = MATCH_LIST_TOP + (place - 1) * MATCH_ROW_HEIGHT
+            card = pygame.Rect(16, top, COMPARISON_WIDTH - 32, MATCH_ROW_HEIGHT - 5)
+            pygame.draw.rect(panel, DARK_BLUE_RGB, card, border_radius=6)
+
+            thumbnail = pygame.Surface((self.canvas_size, self.canvas_size))
+            for row, pixels in enumerate(matrix):
+                for column, pixel in enumerate(pixels):
+                    if pixel:
+                        thumbnail.set_at((column, row), WHITE_RGB)
+            panel.blit(pygame.transform.scale(thumbnail, (45, 45)), (24, top + 6))
+            panel.blit(
+                self.comparison_font.render(f"{place}.   {score:.1f}%", True, BLUE_RGB),
+                (80, top + 8),
+            )
+            label = self.comparison_font.render(path, True, WHITE_RGB)
+            panel.blit(label, (80, top + 30), (0, 0, card.right - 88, label.get_height()))
+
+        if self.skipped_references:
+            message = f"Пропущено эталонов · {self.skipped_references}"
+            panel.blit(
+                self.comparison_font.render(message, True, muted),
+                (16, panel.get_height() - 24),
+            )
+        self.comparison_dirty = False
+
+    def renderComparison(self):
+        label = "Сравнить · F3"
+        if self.comparison_panel is not None:
+            if self.comparison_dirty:
+                self.updateComparison()
+            self.screen.blit(self.comparison_panel, (self.screen.get_width() - COMPARISON_WIDTH, 0))
+            label = "Скрыть топ · F3"
+
+        color = BLUE_RGB if self.comparison_button.collidepoint(pygame.mouse.get_pos()) else DARK_BLUE_RGB
+        text_color = BLACK_RGB if color == BLUE_RGB else WHITE_RGB
+        pygame.draw.rect(self.screen, color, self.comparison_button, border_radius=5)
+        text = self.comparison_font.render(label, True, text_color)
+        self.screen.blit(text, text.get_rect(center=self.comparison_button.center))
 
     def loop(self):
         while True:
@@ -304,6 +403,9 @@ class DrawDigit:
                         self.last_pos = None
                         pygame.key.start_text_input()
 
+                    elif event.key == pygame.K_F3:
+                        self.toggleComparison()
+
                     elif event.key == pygame.K_ESCAPE:
                         self.example_matrix = None
                         self.example_error = None
@@ -329,9 +431,14 @@ class DrawDigit:
                         self.moveExample()
 
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    if self.comparison_button.collidepoint(event.pos):
+                        self.last_pos = None
+                        self.toggleComparison()
+                        continue
                     self.last_pos = self.convertToCanvasPos(event.pos)
                     if self.last_pos is not None:
                         self.ink.set_at(self.last_pos, 'white')
+                        self.comparison_dirty = True
 
                 if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     self.last_pos = None
@@ -341,6 +448,7 @@ class DrawDigit:
                     if current_pos is not None:
                         start_pos = self.last_pos if self.last_pos is not None else current_pos
                         pygame.draw.line(self.ink, 'white', start_pos, current_pos, width=1)
+                        self.comparison_dirty = True
                     self.last_pos = current_pos
 
             self.screen.fill(GREY_RGB)
@@ -349,6 +457,7 @@ class DrawDigit:
             self.renderAxisLabels()
             shared_pixels, occupied_pixels = self.renderGrid()
             self.renderStatus(shared_pixels, occupied_pixels)
+            self.renderComparison()
             pygame.display.flip()
 
             self.clock.tick(60)

@@ -69,6 +69,50 @@ def alignment_anchor(matrix):
     return center_column, bottom_row
 
 
+def _aligned_pixels(matrix):
+    anchor = alignment_anchor(matrix)
+    if anchor is None:
+        return set()
+
+    center, bottom = anchor
+    return {
+        (column - center, row_index - bottom)
+        for row_index, row in enumerate(matrix)
+        for column, pixel in enumerate(row)
+        if pixel == 1
+    }
+
+
+def load_references(canvas_size):
+    references = []
+    skipped = 0
+    for path in sorted(REFERENCE_DIR.rglob("*.json")):
+        try:
+            matrix = load_example_matrix(path, canvas_size)
+        except (OSError, ValueError):
+            skipped += 1
+            continue
+
+        pixels = _aligned_pixels(matrix)
+        if pixels:
+            references.append((path.relative_to(REFERENCE_DIR).as_posix(), matrix, pixels))
+        else:
+            skipped += 1
+    return references, skipped
+
+
+def rank_references(matrix, references):
+    drawing = _aligned_pixels(matrix)
+    if not drawing:
+        return None
+
+    matches = [
+        (100 * len(drawing & pixels) / len(drawing | pixels), path, reference)
+        for path, reference, pixels in references
+    ]
+    return sorted(matches, key=lambda match: (-match[0], match[1]))[:10]
+
+
 def save_example(matrix, answer, measurements):
     if type(answer) is not int or not 0 <= answer <= 9:
         raise ValueError("answer должен быть целым числом от 0 до 9")
