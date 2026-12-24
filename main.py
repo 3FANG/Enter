@@ -3,10 +3,13 @@ import sys
 import pygame
 
 from digit_examples import (
-    alignment_anchor,
+    alignment_offset,
+    filled_pixels,
     load_example_matrix,
     load_references,
     measure_canvas,
+    pixel_neighborhood,
+    pixel_similarity,
     rank_references,
     save_example,
 )
@@ -23,6 +26,8 @@ BLUE_RGB = (112, 164, 243)
 DARK_BLUE_RGB = (33, 44, 68)
 EXAMPLE_RGB = (249, 184, 99)
 OVERLAP_RGB = (100, 220, 150)
+TOLERANCE_RGBA = (225, 225, 225, 85)
+NEAR_MATCH_RGB = (174, 218, 188)
 STATUS_HEIGHT = 52
 COMPARISON_WIDTH = 304
 MATCH_ROW_HEIGHT = 62
@@ -44,6 +49,8 @@ class DrawDigit:
         self.comparison_button = pygame.Rect(8, self.grid_rect.bottom + STATUS_HEIGHT, 145, 30)
         self.comparison_panel = None
         self.comparison_dirty = False
+        self.with_tolerance = False
+        self.best_reference = None
         self.references = []
         self.skipped_references = 0
         self.grid_surface = None
@@ -104,6 +111,8 @@ class DrawDigit:
         width = height = self.canvas_size
         self.ink = pygame.Surface(size=(width, height)).convert()
         self.ink.fill(fillColor)
+        self.tolerance_cell = pygame.Surface((self.pixel_scale, self.pixel_scale), pygame.SRCALPHA)
+        self.tolerance_cell.fill(TOLERANCE_RGBA)
 
     def setClock(self):
         self.clock = pygame.time.Clock()
@@ -184,27 +193,17 @@ class DrawDigit:
             return
 
         self.updateMatrix()
-        drawing_anchor = alignment_anchor(self.canvas_matrix)
-        example_anchor = alignment_anchor(self.example_matrix)
-        if drawing_anchor is None or example_anchor is None:
+        offset = alignment_offset(self.canvas_matrix, self.example_matrix)
+        if offset is None:
             print("Для выравнивания нужны закрашенные пиксели в рисунке и эталоне.")
             return
 
-        drawing_center, drawing_bottom = drawing_anchor
-        example_center, example_bottom = example_anchor
-        self.example_offset = (
-            drawing_center - example_center,
-            drawing_bottom - example_bottom,
-        )
+        self.example_offset = offset
 
     def getPixelColorRGB(self, screenCoord):
         px_color = self.screen.get_at(screenCoord)
         px_color_rgb = (px_color.r, px_color.g, px_color.b)
         return px_color_rgb
-
-    def getColor(self, position):
-        px_color = self.screen.get_at(position)
-        return px_color.r, px_color.g, px_color.b
 
     def createTextSquare(self, square, pixelColor):
         text = '0' if pixelColor == BLACK_RGB else '1'
@@ -227,33 +226,39 @@ class DrawDigit:
             self.screen.blit(label, label.get_rect(center=(label_center, cell_center)))
 
     def renderGrid(self):
-        shared_pixels = 0
-        occupied_pixels = 0
-        offset_x, offset_y = self.example_offset
+        drawing = filled_pixels(self.canvas_matrix)
+        neighborhood = pixel_neighborhood(drawing) if self.with_tolerance else None
+        example = self.example_matrix
+        offset = self.example_offset
+        if example is None and self.with_tolerance and self.best_reference is not None:
+            example = self.best_reference
+            offset = alignment_offset(self.canvas_matrix, example)
+
+        reference = filled_pixels(example, offset) if example is not None else set()
+        if example is not None and neighborhood is None:
+            reference = {
+                (x, y) for x, y in reference
+                if 0 <= x < self.canvas_size and 0 <= y < self.canvas_size
+            }
+
         for row in range(self.canvas_size):
             for column in range(self.canvas_size):
                 left = self.grid_rect.left + column * self.pixel_scale
                 top = self.grid_rect.top + row * self.pixel_scale
                 square = pygame.Rect(left, top, self.pixel_scale, self.pixel_scale)
 
-                px_color_rgb = self.getColor(square.topleft)
-                drawn = px_color_rgb == WHITE_RGB
-                if self.example_matrix is not None:
-                    example_column = column - offset_x
-                    example_row = row - offset_y
-                    in_example = (
-                        0 <= example_row < self.canvas_size
-                        and 0 <= example_column < self.canvas_size
-                        and self.example_matrix[example_row][example_column] == 1
-                    )
-                    if drawn or in_example:
-                        occupied_pixels += 1
-                    if in_example:
-                        if drawn:
-                            shared_pixels += 1
-                        px_color_rgb = OVERLAP_RGB if drawn else EXAMPLE_RGB
-                        pygame.draw.rect(self.screen, px_color_rgb, square)
-                elif column in self.center_range:
+                position = (column, row)
+                drawn = position in drawing
+                near = neighborhood is not None and position in neighborhood
+                px_color_rgb = WHITE_RGB if drawn else BLACK_RGB
+                if position in reference:
+                    px_color_rgb = NEAR_MATCH_RGB if near else EXAMPLE_RGB
+                    if drawn:
+                        px_color_rgb = OVERLAP_RGB
+                    pygame.draw.rect(self.screen, px_color_rgb, square)
+                elif near and not drawn:
+                    self.screen.blit(self.tolerance_cell, square)
+                elif example is None and column in self.center_range:
                     center_color = DARK_BLUE_RGB if px_color_rgb == BLACK_RGB else BLUE_RGB
                     pygame.draw.rect(self.screen, center_color, square)
 
@@ -262,7 +267,7 @@ class DrawDigit:
 
                 pygame.draw.rect(self.screen, GREY_RGB, square, width=1)
 
-        if self.example_matrix is not None and self.center_range:
+        if example is not None and self.center_range:
             center_rect = pygame.Rect(
                 self.grid_rect.left + self.center_range.start * self.pixel_scale,
                 self.grid_rect.top,
@@ -271,24 +276,29 @@ class DrawDigit:
             )
             pygame.draw.rect(self.screen, BLUE_RGB, center_rect, width=2)
 
-        return shared_pixels, occupied_pixels
+        if example is not None:
+            return pixel_similarity(drawing, reference, neighborhood)
 
-    def renderStatus(self, shared_pixels, occupied_pixels):
+    def renderStatus(self, similarity):
         hint = "F2 — ввести путь к JSON · Можно перетащить файл в окно"
-        detail = ""
+        detail = "P — точное сравнение" if self.with_tolerance else "P — допуск в 1 клетку"
         if self.example_path_input is not None:
             hint = "Путь к JSON без кавычек · Enter — открыть · Esc — отменить"
             if self.example_path_input:
                 detail = self.example_path_input + "|"
             else:
                 detail = "|  Например, referrence/1/example_1.json или /путь/к/файлу.json"
-        elif self.example_matrix is not None:
-            hint = "F2 — открыть JSON · C — выровнять образец · Esc — убрать образец"
-            similarity = 100 * shared_pixels / occupied_pixels if occupied_pixels else 100
-            detail = (
-                f"Сходство: {similarity:.1f}% · белый — рисунок · "
-                "оранжевый — образец · зелёный — совпадение"
+        elif similarity is not None:
+            if self.example_matrix is not None:
+                hint = "F2 — открыть JSON · C — выровнять · Esc — убрать · " + detail
+            else:
+                hint = "На холсте лучший эталон из рейтинга · " + detail
+            legend = (
+                "серый — допуск · бледно-зелёный — совпадение с допуском"
+                if self.with_tolerance else
+                "белый — рисунок · оранжевый — образец · зелёный — совпадение"
             )
+            detail = f"Сходство: {similarity:.1f}% · {legend}"
 
         self.screen.set_clip((0, self.grid_rect.bottom, self.grid_rect.right, STATUS_HEIGHT))
         self.screen.blit(
@@ -308,20 +318,20 @@ class DrawDigit:
             self.comparison_dirty = True
         else:
             self.comparison_panel = None
+            self.best_reference = None
             self.references = []
         self.resizeScreen()
 
     def updateComparison(self):
-        self.updateMatrix()
-        matches = rank_references(self.canvas_matrix, self.references)
+        matches = rank_references(self.canvas_matrix, self.references, with_tolerance=self.with_tolerance)
+        self.best_reference = matches[0][2] if matches else None
         panel = self.comparison_panel
         panel.fill((22, 27, 38))
         muted = (176, 190, 210)
         panel.blit(self.comparison_title_font.render("Топ-10 эталонов", True, WHITE_RGB), (16, 16))
-        panel.blit(
-            self.comparison_font.render(f"Эталонов для сравнения · {len(self.references)}", True, muted),
-            (16, 49),
-        )
+        mode = "Допуск 1 клетка" if self.with_tolerance else "Точное сравнение"
+        subtitle = f"{mode} · P · Эталонов: {len(self.references)}"
+        panel.blit(self.comparison_font.render(subtitle, True, muted), (16, 49))
 
         if not self.references or matches is None:
             message = (
@@ -354,13 +364,10 @@ class DrawDigit:
                 self.comparison_font.render(message, True, muted),
                 (16, panel.get_height() - 24),
             )
-        self.comparison_dirty = False
 
     def renderComparison(self):
         label = "Сравнить · F3"
         if self.comparison_panel is not None:
-            if self.comparison_dirty:
-                self.updateComparison()
             self.screen.blit(self.comparison_panel, (self.screen.get_width() - COMPARISON_WIDTH, 0))
             label = "Скрыть топ · F3"
 
@@ -405,6 +412,10 @@ class DrawDigit:
 
                     elif event.key == pygame.K_F3:
                         self.toggleComparison()
+
+                    elif event.key == pygame.K_p:
+                        self.with_tolerance = not self.with_tolerance
+                        self.comparison_dirty = True
 
                     elif event.key == pygame.K_ESCAPE:
                         self.example_matrix = None
@@ -451,12 +462,18 @@ class DrawDigit:
                         self.comparison_dirty = True
                     self.last_pos = current_pos
 
+            if self.comparison_dirty:
+                self.updateMatrix()
+                if self.comparison_panel is not None:
+                    self.updateComparison()
+                self.comparison_dirty = False
+
             self.screen.fill(GREY_RGB)
             pygame.transform.scale(self.ink, self.grid_rect.size, self.grid_surface)
 
             self.renderAxisLabels()
-            shared_pixels, occupied_pixels = self.renderGrid()
-            self.renderStatus(shared_pixels, occupied_pixels)
+            similarity = self.renderGrid()
+            self.renderStatus(similarity)
             self.renderComparison()
             pygame.display.flip()
 

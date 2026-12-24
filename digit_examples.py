@@ -69,18 +69,49 @@ def alignment_anchor(matrix):
     return center_column, bottom_row
 
 
-def _aligned_pixels(matrix):
-    anchor = alignment_anchor(matrix)
-    if anchor is None:
-        return set()
+def alignment_offset(drawing, reference):
+    drawing_anchor = alignment_anchor(drawing)
+    reference_anchor = alignment_anchor(reference)
+    if drawing_anchor is not None and reference_anchor is not None:
+        return drawing_anchor[0] - reference_anchor[0], drawing_anchor[1] - reference_anchor[1]
 
-    center, bottom = anchor
+
+def filled_pixels(matrix, offset=(0, 0)):
+    offset_x, offset_y = offset
     return {
-        (column - center, row_index - bottom)
+        (column + offset_x, row_index + offset_y)
         for row_index, row in enumerate(matrix)
         for column, pixel in enumerate(row)
         if pixel == 1
     }
+
+
+def _aligned_pixels(matrix):
+    anchor = alignment_anchor(matrix)
+    if anchor is None:
+        return set()
+    center, bottom = anchor
+    return filled_pixels(matrix, (-center, -bottom))
+
+
+def pixel_neighborhood(pixels):
+    return {
+        (x + dx, y + dy)
+        for x, y in pixels
+        for dx in (-1, 0, 1)
+        for dy in (-1, 0, 1)
+    }
+
+
+def pixel_similarity(drawing, reference, neighborhood=None):
+    if neighborhood is None:
+        matched = len(drawing & reference)
+        total = len(drawing | reference)
+    else:
+        matched = len(neighborhood & reference)
+        # Count each reference pixel once and penalize uncovered drawing pixels.
+        total = len(reference) + len(drawing - pixel_neighborhood(reference))
+    return 100 * matched / total if total else 100
 
 
 def load_references(canvas_size):
@@ -101,16 +132,18 @@ def load_references(canvas_size):
     return references, skipped
 
 
-def rank_references(matrix, references):
+def rank_references(matrix, references, *, with_tolerance=False):
     drawing = _aligned_pixels(matrix)
     if not drawing:
         return None
 
+    neighborhood = pixel_neighborhood(drawing) if with_tolerance else None
     matches = [
-        (100 * len(drawing & pixels) / len(drawing | pixels), path, reference)
+        (pixel_similarity(drawing, pixels, neighborhood), pixel_similarity(drawing, pixels), path, reference)
         for path, reference, pixels in references
     ]
-    return sorted(matches, key=lambda match: (-match[0], match[1]))[:10]
+    matches.sort(key=lambda match: (-match[0], -match[1], match[2]))
+    return [(score, path, reference) for score, _, path, reference in matches[:10]]
 
 
 def save_example(matrix, answer, measurements):
