@@ -103,15 +103,24 @@ def pixel_neighborhood(pixels):
     }
 
 
-def pixel_similarity(drawing, reference, neighborhood=None):
-    if neighborhood is None:
-        matched = len(drawing & reference)
-        total = len(drawing | reference)
-    else:
-        matched = len(neighborhood & reference)
-        # Count each reference pixel once and penalize uncovered drawing pixels.
-        total = len(reference) + len(drawing - pixel_neighborhood(reference))
-    return 100 * matched / total if total else 100
+def exact_pixel_similarity(drawing_pixels, reference_pixels):
+    """Сравнивает множества координат закрашенных пикселей."""
+    matching_pixel_count = len(drawing_pixels & reference_pixels)
+    total_filled_pixel_count = len(drawing_pixels | reference_pixels)
+    if total_filled_pixel_count == 0:
+        return 100
+    return 100 * matching_pixel_count / total_filled_pixel_count
+
+
+def tolerant_pixel_similarity(drawing_pixels, reference_pixels, drawing_neighborhood):
+    """drawing_neighborhood включает пиксели рисунка и их восемь соседей."""
+    matching_reference_pixel_count = len(reference_pixels & drawing_neighborhood)
+    reference_neighborhood = pixel_neighborhood(reference_pixels)
+    uncovered_drawing_pixels = drawing_pixels - reference_neighborhood
+    comparison_pixel_count = len(reference_pixels) + len(uncovered_drawing_pixels)
+    if comparison_pixel_count == 0:
+        return 100
+    return 100 * matching_reference_pixel_count / comparison_pixel_count
 
 
 def load_references(canvas_size):
@@ -133,15 +142,18 @@ def load_references(canvas_size):
 
 
 def rank_references(matrix, references, *, with_tolerance=False):
-    drawing = _aligned_pixels(matrix)
-    if not drawing:
+    drawing_pixels = _aligned_pixels(matrix)
+    if not drawing_pixels:
         return None
 
-    neighborhood = pixel_neighborhood(drawing) if with_tolerance else None
-    matches = [
-        (pixel_similarity(drawing, pixels, neighborhood), pixel_similarity(drawing, pixels), path, reference)
-        for path, reference, pixels in references
-    ]
+    drawing_neighborhood = pixel_neighborhood(drawing_pixels) if with_tolerance else None
+    matches = []
+    for path, reference_matrix, reference_pixels in references:
+        exact_score = exact_pixel_similarity(drawing_pixels, reference_pixels)
+        score = exact_score
+        if drawing_neighborhood is not None:
+            score = tolerant_pixel_similarity(drawing_pixels, reference_pixels, drawing_neighborhood)
+        matches.append((score, exact_score, path, reference_matrix))
     matches.sort(key=lambda match: (-match[0], -match[1], match[2]))
     return [(score, path, reference) for score, _, path, reference in matches[:10]]
 

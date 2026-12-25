@@ -4,7 +4,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from digit_examples import load_references, pixel_neighborhood, pixel_similarity, rank_references
+from digit_examples import (
+    exact_pixel_similarity,
+    load_references,
+    pixel_neighborhood,
+    rank_references,
+    tolerant_pixel_similarity,
+)
 
 
 class ReferenceRankingTest(unittest.TestCase):
@@ -43,5 +49,5 @@ class ReferenceRankingTest(unittest.TestCase):
         drawing = {(0, 0), (5, 5)}
         reference = {(0, 0), (1, 1), (2, 0)}
 
-        self.assertEqual(pixel_similarity(drawing, reference), 25)
-        self.assertEqual(pixel_similarity(drawing, reference, pixel_neighborhood(drawing)), 50)
+        self.assertEqual(exact_pixel_similarity(drawing, reference), 25)
+        self.assertEqual(tolerant_pixel_similarity(drawing, reference, pixel_neighborhood(drawing)), 50)

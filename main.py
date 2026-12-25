@@ -4,14 +4,15 @@ import pygame
 
 from digit_examples import (
     alignment_offset,
+    exact_pixel_similarity,
     filled_pixels,
     load_example_matrix,
     load_references,
     measure_canvas,
     pixel_neighborhood,
-    pixel_similarity,
     rank_references,
     save_example,
+    tolerant_pixel_similarity,
 )
 
 
@@ -226,18 +227,18 @@ class DrawDigit:
             self.screen.blit(label, label.get_rect(center=(label_center, cell_center)))
 
     def renderGrid(self):
-        drawing = filled_pixels(self.canvas_matrix)
-        neighborhood = pixel_neighborhood(drawing) if self.with_tolerance else None
+        drawing_pixels = filled_pixels(self.canvas_matrix)
+        drawing_neighborhood = pixel_neighborhood(drawing_pixels) if self.with_tolerance else None
         example = self.example_matrix
         offset = self.example_offset
         if example is None and self.with_tolerance and self.best_reference is not None:
             example = self.best_reference
             offset = alignment_offset(self.canvas_matrix, example)
 
-        reference = filled_pixels(example, offset) if example is not None else set()
-        if example is not None and neighborhood is None:
-            reference = {
-                (x, y) for x, y in reference
+        reference_pixels = filled_pixels(example, offset) if example is not None else set()
+        if example is not None and drawing_neighborhood is None:
+            reference_pixels = {
+                (x, y) for x, y in reference_pixels
                 if 0 <= x < self.canvas_size and 0 <= y < self.canvas_size
             }
 
@@ -248,10 +249,10 @@ class DrawDigit:
                 square = pygame.Rect(left, top, self.pixel_scale, self.pixel_scale)
 
                 position = (column, row)
-                drawn = position in drawing
-                near = neighborhood is not None and position in neighborhood
+                drawn = position in drawing_pixels
+                near = drawing_neighborhood is not None and position in drawing_neighborhood
                 px_color_rgb = WHITE_RGB if drawn else BLACK_RGB
-                if position in reference:
+                if position in reference_pixels:
                     px_color_rgb = NEAR_MATCH_RGB if near else EXAMPLE_RGB
                     if drawn:
                         px_color_rgb = OVERLAP_RGB
@@ -277,7 +278,9 @@ class DrawDigit:
             pygame.draw.rect(self.screen, BLUE_RGB, center_rect, width=2)
 
         if example is not None:
-            return pixel_similarity(drawing, reference, neighborhood)
+            if drawing_neighborhood is not None:
+                return tolerant_pixel_similarity(drawing_pixels, reference_pixels, drawing_neighborhood)
+            return exact_pixel_similarity(drawing_pixels, reference_pixels)
 
     def renderStatus(self, similarity):
         hint = "F2 — ввести путь к JSON · Можно перетащить файл в окно"
