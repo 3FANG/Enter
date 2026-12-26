@@ -9,8 +9,32 @@ from digit_examples import (
     load_references,
     pixel_neighborhood,
     rank_references,
+    save_example,
     tolerant_pixel_similarity,
 )
+
+
+class ExampleSavingTest(unittest.TestCase):
+    def test_saves_evaluation_examples_separately_and_without_measurements(self):
+        matrix = [[1]]
+        measurements = {"filled_pixels": 1}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch("digit_examples.REFERENCE_DIR", root / "referrence"), patch(
+                "digit_examples.EVAL_DIR", root / "evals"
+            ):
+                reference = save_example(matrix, 7, measurements)
+                evaluation = save_example(matrix, 7)
+                next_evaluation = save_example([[0]], 7)
+                references, skipped = load_references(1)
+
+            self.assertEqual(reference, root / "referrence/7/example_1.json")
+            self.assertEqual(evaluation, root / "evals/7/example_1.json")
+            self.assertEqual(next_evaluation, root / "evals/7/example_2.json")
+            self.assertEqual(json.loads(reference.read_text()), {"matrix": matrix, "answer": 7, **measurements})
+            self.assertEqual(json.loads(evaluation.read_text()), {"matrix": matrix, "answer": 7})
+            self.assertEqual([path for path, _, _ in references], ["7/example_1.json"])
+            self.assertEqual(skipped, 0)
 
 
 class ReferenceRankingTest(unittest.TestCase):

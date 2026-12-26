@@ -151,7 +151,7 @@ class DrawDigit:
         print(f"count_filled_px_center={measurements['center_filled_pixels']}")
         return 'one' if measurements["center_filled_ratio"] > 0.5 else 'zero'
 
-    def saveExample(self, answer):
+    def saveExample(self, answer, *, evaluation=False):
         self.updateMatrix()
         measurements = self.measureCanvas()
         if measurements is None:
@@ -159,13 +159,13 @@ class DrawDigit:
             return
 
         try:
-            destination = save_example(self.canvas_matrix, answer, measurements)
+            destination = save_example(self.canvas_matrix, answer, None if evaluation else measurements)
         except OSError as error:
             print(f"Цифра {answer}: ошибка сохранения примера: {error}", file=sys.stderr)
             return
 
         self.clearCanvas()
-        if self.comparison_panel is not None:
+        if not evaluation and self.comparison_panel is not None:
             self.references, self.skipped_references = load_references(self.canvas_size)
         print(f"Цифра {answer}: пример сохранён в {destination}. Холст очищен.")
 
@@ -379,8 +379,12 @@ class DrawDigit:
         pygame.draw.rect(self.screen, color, self.comparison_button, border_radius=5)
         text = self.comparison_font.render(label, True, text_color)
         self.screen.blit(text, text.get_rect(center=self.comparison_button.center))
+        shortcuts = self.comparison_font.render("R + цифра — эталон · E + цифра — тест", True, WHITE_RGB)
+        shortcut_position = (self.comparison_button.right + 12, self.comparison_button.centery)
+        self.screen.blit(shortcuts, shortcuts.get_rect(midleft=shortcut_position))
 
     def loop(self):
+        save_keys = set()
         while True:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -389,6 +393,12 @@ class DrawDigit:
 
                 elif event.type == pygame.DROPFILE:
                     self.loadExample(event.file)
+
+                elif event.type == pygame.WINDOWFOCUSLOST:
+                    save_keys.clear()
+
+                elif event.type == pygame.KEYUP:
+                    save_keys.discard(event.key)
 
                 elif self.example_path_input is not None:
                     if event.type == pygame.TEXTINPUT:
@@ -408,6 +418,7 @@ class DrawDigit:
 
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_F2:
+                        save_keys.clear()
                         self.example_path_input = ""
                         self.example_error = None
                         self.last_pos = None
@@ -434,15 +445,18 @@ class DrawDigit:
                     elif event.key in (pygame.K_BACKSPACE, pygame.K_DELETE):
                         self.clearCanvas()
 
-                    elif pygame.K_0 <= event.key <= pygame.K_9:
-                        self.saveExample(event.key - pygame.K_0)
-
-                    elif event.key in KEYPAD_DIGITS:
-                        self.saveExample(KEYPAD_DIGITS.index(event.key))
-
                     # Английская C
                     elif event.key == pygame.K_c:
                         self.moveExample()
+
+                    elif event.key in (pygame.K_r, pygame.K_e):
+                        save_keys.add(event.key)
+
+                    elif len(save_keys) == 1:
+                        if pygame.K_0 <= event.key <= pygame.K_9:
+                            self.saveExample(event.key - pygame.K_0, evaluation=pygame.K_e in save_keys)
+                        elif event.key in KEYPAD_DIGITS:
+                            self.saveExample(KEYPAD_DIGITS.index(event.key), evaluation=pygame.K_e in save_keys)
 
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     if self.comparison_button.collidepoint(event.pos):

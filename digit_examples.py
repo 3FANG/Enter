@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 
 REFERENCE_DIR = Path(__file__).resolve().parent / "referrence"
+EVAL_DIR = REFERENCE_DIR.with_name("evals")
 
 
 def load_example_matrix(path, canvas_size):
@@ -158,12 +159,13 @@ def rank_references(matrix, references, *, with_tolerance=False):
     return [(score, path, reference) for score, _, path, reference in matches[:10]]
 
 
-def save_example(matrix, answer, measurements):
+def save_example(matrix, answer, measurements=None):
     if type(answer) is not int or not 0 <= answer <= 9:
         raise ValueError("answer должен быть целым числом от 0 до 9")
 
-    directory = REFERENCE_DIR / str(answer)
-    example = {"matrix": matrix, **measurements, "answer": answer}
+    root = EVAL_DIR if measurements is None else REFERENCE_DIR
+    directory = root / str(answer)
+    example = {"matrix": matrix, **(measurements or {}), "answer": answer}
     directory.mkdir(parents=True, exist_ok=True)
     number = 1 + max(
         (int(match[1]) for path in directory.iterdir()
