@@ -3,6 +3,7 @@ import sys
 import pygame
 
 from digit_examples import (
+    CANVAS_SIZE,
     alignment_offset,
     exact_pixel_similarity,
     filled_pixels,
@@ -16,7 +17,6 @@ from digit_examples import (
 )
 
 
-CANVAS_SIZE = 28
 PIXEL_SCALE = 25
 SCREEN_WIDTH = SCREEN_HEIGHT = CANVAS_SIZE * PIXEL_SCALE
 SCREEN_SIZE = CANVAS_SIZE * PIXEL_SCALE

@@ -6,9 +6,14 @@ from tempfile import TemporaryDirectory
 
 REFERENCE_DIR = Path(__file__).resolve().parent / "referrence"
 EVAL_DIR = REFERENCE_DIR.with_name("evals")
+CANVAS_SIZE = 28
 
 
 def load_example_matrix(path, canvas_size):
+    return load_example(path, canvas_size)["matrix"]
+
+
+def load_example(path, canvas_size):
     example = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     matrix = example.get("matrix") if isinstance(example, dict) else None
     if not isinstance(matrix, list) or len(matrix) != canvas_size:
@@ -18,7 +23,7 @@ def load_example_matrix(path, canvas_size):
             raise ValueError(f"В JSON нужна матрица {canvas_size} × {canvas_size}.")
         if any(type(pixel) is not int or pixel not in (0, 1) for pixel in row):
             raise ValueError("Пиксели матрицы должны быть целыми числами 0 или 1.")
-    return matrix
+    return example
 
 
 def measure_canvas(matrix):
