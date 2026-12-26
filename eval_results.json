@@ -1,0 +1,108 @@
+{
+  "references": {
+    "loaded": 22,
+    "skipped": 0
+  },
+  "exact": {
+    "digits": {
+      "0": {
+        "answers": {
+          "example_1.json": 0,
+          "example_2.json": 0,
+          "example_3.json": 0,
+          "example_4.json": 0,
+          "example_5.json": 0
+        },
+        "summary": {
+          "correct": 5,
+          "total": 5,
+          "accuracy_percent": 100.0
+        }
+      },
+      "1": {
+        "answers": {
+          "example_1.json": 1,
+          "example_2.json": 1,
+          "example_3.json": 1,
+          "example_4.json": 1,
+          "example_5.json": 2
+        },
+        "summary": {
+          "correct": 4,
+          "total": 5,
+          "accuracy_percent": 80.0
+        }
+      },
+      "2": {
+        "answers": {
+          "example_1.json": 2,
+          "example_2.json": 2,
+          "example_3.json": 2,
+          "example_4.json": 2,
+          "example_5.json": 2
+        },
+        "summary": {
+          "correct": 5,
+          "total": 5,
+          "accuracy_percent": 100.0
+        }
+      }
+    },
+    "summary": {
+      "correct": 14,
+      "total": 15,
+      "accuracy_percent": 93.33333333333333
+    }
+  },
+  "with_tolerance": {
+    "digits": {
+      "0": {
+        "answers": {
+          "example_1.json": 0,
+          "example_2.json": 0,
+          "example_3.json": 0,
+          "example_4.json": 0,
+          "example_5.json": 0
+        },
+        "summary": {
+          "correct": 5,
+          "total": 5,
+          "accuracy_percent": 100.0
+        }
+      },
+      "1": {
+        "answers": {
+          "example_1.json": 1,
+          "example_2.json": 1,
+          "example_3.json": 1,
+          "example_4.json": 1,
+          "example_5.json": 1
+        },
+        "summary": {
+          "correct": 5,
+          "total": 5,
+          "accuracy_percent": 100.0
+        }
+      },
+      "2": {
+        "answers": {
+          "example_1.json": 2,
+          "example_2.json": 2,
+          "example_3.json": 2,
+          "example_4.json": 2,
+          "example_5.json": 2
+        },
+        "summary": {
+          "correct": 5,
+          "total": 5,
+          "accuracy_percent": 100.0
+        }
+      }
+    },
+    "summary": {
+      "correct": 15,
+      "total": 15,
+      "accuracy_percent": 100.0
+    }
+  }
+}
